@@ -68,6 +68,25 @@ X64_DATA="$(find "$X64_DIR" -maxdepth 2 -type d -name 'data_PlantsVsZombies_linu
 [ -n "$X64_DATA" ] || die "包里找不到 data_PlantsVsZombies_linuxbsd_x86_64"
 say "pck: $(du -h "$PCK" | cut -f1), data: $(du -sh "$X64_DATA" | cut -f1)"
 
+# 从游戏自带 runtimeconfig 读出精确的 .NET 版本（不要用默认值猜，版本不符 hostfxr 报 0x80008096）
+GAME_NET_VER="$(python3 - "$X64_DATA/PlantsVsZombies.runtimeconfig.json" <<'PY'
+import json, sys
+try:
+    j = json.load(open(sys.argv[1], encoding='utf-8'))
+    for f in j['runtimeOptions'].get('includedFrameworks', []):
+        if f.get('name') == 'Microsoft.NETCore.App':
+            print(f['version']); break
+except Exception:
+    pass
+PY
+)"
+if [ -n "$GAME_NET_VER" ]; then
+  say "游戏要求 .NET $GAME_NET_VER（runtimeconfig），覆盖默认值 $DOTNET_VER"
+  DOTNET_VER="$GAME_NET_VER"
+else
+  say "无法从 runtimeconfig 读出 .NET 版本，沿用 $DOTNET_VER"
+fi
+
 # -----------------------------------------------------------------------------
 # 2. Godot 4.7.2 mono 导出模板 -> linux_release.arm64
 # -----------------------------------------------------------------------------
@@ -170,10 +189,37 @@ for p in d.glob('*.deps.json'):
 print(f'  deps.json RID 改写: {n} 个')
 PY
 
-# 程序集校验：必须与上游原版一致（md5）
-BUILT_MD5="$(md5sum "$DATA_OUT/PlantsVsZombies.dll" | awk '{print $1}')"
-ORIG_MD5="$(md5sum "$X64_DATA/PlantsVsZombies.dll" | awk '{print $1}')"
-[ "$BUILT_MD5" = "$ORIG_MD5" ] || die "程序集被改动: $BUILT_MD5 != $ORIG_MD5"
+# 程序集 PE machine 补丁：CoreCLR 对带 RID machine 的程序集拒绝绑定，
+# 必须把 PE machine 从 0x8664/0xaa64 改成 AnyCPU(0x14c)。只改 2 字节，不改 IL。
+# 见 MIGRATION_NOTES 第 4 节（macOS 上同理，Linux arm64 CoreCLR 也要求）。
+python3 - "$DATA_OUT/PlantsVsZombies.dll" <<'PY'
+import sys, struct
+p = sys.argv[1]
+d = bytearray(open(p, 'rb').read())
+pe = struct.unpack_from('<I', d, 0x3c)[0]
+off = pe + 4
+old = struct.unpack_from('<H', d, off)[0]
+if old != 0x14c:
+    struct.pack_into('<H', d, off, 0x14c)
+    open(p, 'wb').write(d)
+print(f'  PE machine 0x{old:04x} -> 0x14c (AnyCPU)')
+PY
+
+# 程序集校验：除 PE machine 2 字节外，必须与原版逐字节一致
+python3 - "$DATA_OUT/PlantsVsZombies.dll" "$X64_DATA/PlantsVsZombies.dll" <<'PY'
+import sys, struct
+a = open(sys.argv[1], 'rb').read()
+b = open(sys.argv[2], 'rb').read()
+if len(a) != len(b):
+    print(f'!! 程序集长度不一致: {len(a)} vs {len(b)}'); sys.exit(1)
+pe = struct.unpack_from('<I', b, 0x3c)[0]
+diffs = [i for i in range(len(a)) if a[i] != b[i]]
+unexpected = [i for i in diffs if i not in (pe+4, pe+5)]
+if unexpected:
+    print(f'!! 除 machine 外还有 {len(unexpected)} 处差异，例如 {unexpected[:8]}'); sys.exit(1)
+import hashlib
+print(f'  程序集校验通过（仅 machine 2 字节不同），md5={hashlib.md5(b).hexdigest()}')
+PY
 say "程序集 md5 与原版一致: $ORIG_MD5"
 
 # -----------------------------------------------------------------------------
