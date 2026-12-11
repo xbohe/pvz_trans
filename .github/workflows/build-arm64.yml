@@ -1,0 +1,50 @@
+name: Build PvZ Hybrid Linux ARM64
+
+# Fork https://github.com/liiilhhh02/pvz_trans 后，把本文件放到 .github/workflows/build-arm64.yml
+# 把 build_arm64.sh 放到 linux/build_arm64.sh，然后 Actions -> Run workflow 即可。
+
+on:
+  workflow_dispatch:
+    inputs:
+      pvz_tag:
+        description: '上游版本标签'
+        required: true
+        default: 'v0.34'
+      godot_ver:
+        description: 'Godot 版本'
+        required: true
+        default: '4.7.2-stable'
+      dotnet_ver:
+        description: '.NET 运行时版本（须与游戏 runtimeconfig 一致）'
+        required: true
+        default: '9.0.17'
+
+jobs:
+  build-arm64:
+    # GitHub 官方免费 arm64 runner（公开仓库免费，私有仓库按分钟计费）
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show runner arch
+        run: uname -m && ldd --version | head -1
+
+      - name: Assemble arm64 bundle
+        env:
+          PVZ_TAG: ${{ inputs.pvz_tag }}
+          GODOT_VER: ${{ inputs.godot_ver }}
+          DOTNET_VER: ${{ inputs.dotnet_ver }}
+          OUT: ${{ github.workspace }}/build/linux-arm64
+          WORK: ${{ github.workspace }}/.arm64-work
+        run: |
+          chmod +x linux/build_arm64.sh
+          bash linux/build_arm64.sh
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PvzHybrid-linux-arm64-${{ inputs.pvz_tag }}
+          path: |
+            build/PvzHybrid-linux-arm64-*.tar.gz
+          retention-days: 30
