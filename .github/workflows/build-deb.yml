@@ -1,0 +1,54 @@
+name: Package PvZ Hybrid ARM64 as .deb
+
+# 把已构建好的 arm64 tar.gz 打成 Debian .deb
+# 用法：先跑 build-arm64.yml 得到 artifact，再跑本 workflow 选对应 run/artifact。
+# 这里默认重新构建一次再打包（最省事，约 1 分钟），因此不依赖历史 artifact。
+
+on:
+  workflow_dispatch:
+    inputs:
+      pvz_tag:
+        description: '上游版本标签'
+        required: true
+        default: 'v0.34'
+      godot_ver:
+        description: 'Godot 版本'
+        required: true
+        default: '4.7.2-stable'
+      dotnet_ver:
+        description: '.NET 运行时版本'
+        required: true
+        default: '9.0.17'
+
+jobs:
+  build-deb:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Assemble arm64 bundle
+        env:
+          PVZ_TAG: ${{ inputs.pvz_tag }}
+          GODOT_VER: ${{ inputs.godot_ver }}
+          DOTNET_VER: ${{ inputs.dotnet_ver }}
+          OUT: ${{ github.workspace }}/build/linux-arm64
+          WORK: ${{ github.workspace }}/.arm64-work
+        run: |
+          chmod +x linux/build_arm64.sh
+          bash linux/build_arm64.sh
+
+      - name: Build .deb
+        env:
+          PVZ_TAG: ${{ inputs.pvz_tag }}
+          OUT: ${{ github.workspace }}/build
+        run: |
+          chmod +x linux/build_deb.sh
+          bash linux/build_deb.sh
+
+      - name: Upload .deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: pvz-hybrid-deb-arm64-${{ inputs.pvz_tag }}
+          path: build/*.deb
+          retention-days: 30
