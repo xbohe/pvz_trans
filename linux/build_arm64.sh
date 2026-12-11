@@ -24,6 +24,12 @@ TAG="${PVZ_TAG:-v0.34}"
 X64_ZIP="${X64_ZIP:-$HERE/PvzHybrid-linux-x86_64-$TAG.zip}"
 GODOT_VER="${GODOT_VER:-4.7.2-stable}"
 DOTNET_VER="${DOTNET_VER:-9.0.17}"
+# 规范化 tag：允许 4.7.2 与 4.7.2-stable 两种写法，避免拼出 -stable-stable
+GODOT_TAG="$GODOT_VER"
+case "$GODOT_TAG" in
+  *-stable) ;;
+  *) GODOT_TAG="${GODOT_TAG}-stable" ;;
+esac
 OUT="${OUT:-$HERE/build/linux-arm64}"
 WORK="${WORK:-$HERE/.arm64-work}"
 NUGET_BASE="${NUGET_BASE:-https://api.nuget.org/v3-flatcontainer}"
@@ -67,9 +73,9 @@ say "pck: $(du -h "$PCK" | cut -f1), data: $(du -sh "$X64_DATA" | cut -f1)"
 # -----------------------------------------------------------------------------
 TPL="$WORK/linux_release.arm64"
 if [ ! -f "$TPL" ]; then
-  TPZ="$WORK/Godot_v${GODOT_VER}_stable_mono_export_templates.tpz"
+  TPZ="$WORK/Godot_v${GODOT_TAG}_mono_export_templates.tpz"
   if [ ! -f "$TPZ" ]; then
-    URL="https://github.com/godotengine/godot/releases/download/${GODOT_VER}/Godot_v${GODOT_VER}_stable_mono_export_templates.tpz"
+    URL="https://github.com/godotengine/godot/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_mono_export_templates.tpz"
     say "下载 Godot mono 导出模板（约 1.2GB，只取 arm64 模板）"
     curl -fL --retry 3 -o "$TPZ" "$URL" || die "模板下载失败"
   fi
