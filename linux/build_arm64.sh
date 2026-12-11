@@ -220,7 +220,6 @@ if unexpected:
 import hashlib
 print(f'  程序集校验通过（仅 machine 2 字节不同），md5={hashlib.md5(b).hexdigest()}')
 PY
-say "程序集 md5 与原版一致: $ORIG_MD5"
 
 # -----------------------------------------------------------------------------
 # 5. 引擎 + pck + 打包
