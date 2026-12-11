@@ -67,6 +67,7 @@ X64_DATA="$(find "$X64_DIR" -maxdepth 2 -type d -name 'data_PlantsVsZombies_linu
 [ -n "$PCK" ] || die "包里找不到 PvzHybrid.pck"
 [ -n "$X64_DATA" ] || die "包里找不到 data_PlantsVsZombies_linuxbsd_x86_64"
 say "pck: $(du -h "$PCK" | cut -f1), data: $(du -sh "$X64_DATA" | cut -f1)"
+say "上游 pck SHA256: $(sha256sum "$PCK" | awk '{print $1}') (大小 $(stat -c%s "$PCK" 2>/dev/null || wc -c < "$PCK"))"
 
 # 从游戏自带 runtimeconfig 读出精确的 .NET 版本（不要用默认值猜，版本不符 hostfxr 报 0x80008096）
 GAME_NET_VER="$(python3 - "$X64_DATA/PlantsVsZombies.runtimeconfig.json" <<'PY'
